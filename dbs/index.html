@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Smart Tank Monitoring – Dashboard</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg:     #0f1117;
+      --card:   #1a1d27;
+      --border: #2a2d3e;
+      --accent: #4f8ef7;
+      --green:  #22c55e;
+      --red:    #ef4444;
+      --yellow: #f59e0b;
+      --text:   #e2e8f0;
+      --muted:  #64748b;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg); color: var(--text);
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      min-height: 100vh; padding: 24px;
+    }
+    header {
+      display: flex; align-items: center; gap: 12px; margin-bottom: 28px;
+    }
+    header h1 { font-size: 1.5rem; font-weight: 700; }
+    header .subtitle { color: var(--muted); font-size: 0.9rem; }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 16px; margin-bottom: 24px;
+    }
+    .card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 12px; padding: 20px;
+    }
+    .card-label { font-size: 0.75rem; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin-bottom: 8px; }
+    .card-value { font-size: 2rem; font-weight: 700; }
+
+    /* State badge */
+    .badge {
+      display: inline-block; padding: 4px 14px; border-radius: 20px;
+      font-size: 0.9rem; font-weight: 600; text-transform: uppercase;
+    }
+    .badge.AUTOMATIC   { background: #16803420; color: var(--green); border: 1px solid #16803460; }
+    .badge.MANUAL      { background: #b4530820; color: var(--yellow); border: 1px solid #b4530860; }
+    .badge.UNCONNECTED { background: #9333ea20; color: #c084fc; border: 1px solid #9333ea60; }
+    .badge.NOT_AVAILABLE{ background: #ef444420; color: var(--red); border: 1px solid #ef444460; }
+
+    /* Gauge */
+    .gauge-wrap { position: relative; width: 120px; height: 60px; margin: 8px auto 0; }
+    .gauge-bg { width: 120px; height: 60px; border-radius: 60px 60px 0 0;
+                background: conic-gradient(var(--border) 0deg 180deg); overflow: hidden; }
+    .gauge-fill { position: absolute; top: 0; left: 0; width: 120px; height: 60px;
+                  border-radius: 60px 60px 0 0; overflow: hidden; }
+    .gauge-fill-inner { width: 120px; height: 60px; border-radius: 60px 60px 0 0;
+                        background: conic-gradient(var(--accent) calc(var(--pct)*1.8deg), transparent 0deg);
+                        transition: background 0.5s; }
+    .gauge-text { position: absolute; bottom: 0; left: 50%; transform: translateX(-50%);
+                  font-size: 1.1rem; font-weight: 700; color: var(--accent); }
+
+    /* Level bar */
+    .level-bar-bg {
+      width: 100%; height: 18px; background: var(--border);
+      border-radius: 9px; overflow: hidden; margin: 12px 0 4px;
+    }
+    .level-bar-fill {
+      height: 100%; border-radius: 9px;
+      background: linear-gradient(90deg, var(--accent), var(--green));
+      transition: width 0.5s, background 0.5s;
+    }
+    .level-bar-fill.warn  { background: linear-gradient(90deg, var(--yellow), #f97316); }
+    .level-bar-fill.alert { background: linear-gradient(90deg, var(--red), #ff6b35); }
+    .level-labels { display: flex; justify-content: space-between; font-size: 0.75rem; color: var(--muted); }
+
+    /* Chart card */
+    .chart-card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 12px; padding: 20px; margin-bottom: 24px;
+    }
+    .chart-card h2 { font-size: 1rem; font-weight: 600; margin-bottom: 16px; }
+
+    /* Controls */
+    .controls {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+    @media (max-width: 600px) { .controls { grid-template-columns: 1fr; } }
+
+    .ctrl-card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 12px; padding: 20px;
+    }
+    .ctrl-card h2 { font-size: 1rem; font-weight: 600; margin-bottom: 16px; }
+
+    button {
+      border: none; border-radius: 8px; padding: 10px 20px;
+      font-size: 0.9rem; font-weight: 600; cursor: pointer;
+      transition: opacity 0.2s;
+    }
+    button:hover { opacity: 0.85; }
+    button:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    .btn-mode-auto   { background: var(--green);  color: #000; }
+    .btn-mode-manual { background: var(--yellow); color: #000; }
+
+    input[type=range] {
+      -webkit-appearance: none; width: 100%; height: 6px;
+      background: var(--border); border-radius: 3px; outline: none;
+      margin: 12px 0;
+    }
+    input[type=range]::-webkit-slider-thumb {
+      -webkit-appearance: none; width: 20px; height: 20px;
+      border-radius: 50%; background: var(--accent); cursor: pointer;
+    }
+    input[type=range]:disabled::-webkit-slider-thumb { background: var(--muted); }
+
+    .valve-display { font-size: 1.8rem; font-weight: 700; color: var(--accent); text-align: center; }
+    .note { font-size: 0.78rem; color: var(--muted); margin-top: 8px; }
+
+    #dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%;
+           background: var(--green); margin-right: 6px; animation: pulse 1.5s infinite; }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.3} }
+  </style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>💧 Smart Tank Monitoring</h1>
+    <div class="subtitle"><span id="dot"></span><span id="conn-label">Connecting…</span></div>
+  </div>
+</header>
+
+<!-- KPI cards -->
+<div class="grid">
+  <div class="card">
+    <div class="card-label">Water Level</div>
+    <div class="card-value"><span id="level-val">–</span><span style="font-size:1rem;color:var(--muted)">%</span></div>
+    <div class="level-bar-bg"><div class="level-bar-fill" id="level-bar" style="width:0%"></div></div>
+    <div class="level-labels"><span>0%</span><span>L1=50%</span><span>L2=80%</span><span>100%</span></div>
+  </div>
+
+  <div class="card" style="text-align:center">
+    <div class="card-label">Valve Opening</div>
+    <div class="gauge-wrap">
+      <div class="gauge-bg"></div>
+      <div class="gauge-fill"><div class="gauge-fill-inner" id="gauge" style="--pct:0"></div></div>
+      <div class="gauge-text" id="valve-text">0%</div>
+    </div>
+  </div>
+
+  <div class="card" style="display:flex;flex-direction:column;justify-content:center;align-items:center;gap:10px">
+    <div class="card-label">System State</div>
+    <div id="state-badge" class="badge NOT_AVAILABLE">NOT AVAILABLE</div>
+  </div>
+</div>
+
+<!-- Chart -->
+<div class="chart-card">
+  <h2>📈 Last 20 Water Level Readings</h2>
+  <canvas id="chart" height="90"></canvas>
+</div>
+
+<!-- Controls -->
+<div class="controls">
+  <div class="ctrl-card">
+    <h2>🔀 Mode Control</h2>
+    <p style="font-size:0.85rem;color:var(--muted);margin-bottom:14px">
+      Switch between automatic (CUS policy) and manual (operator) control.
+    </p>
+    <div style="display:flex;gap:10px;flex-wrap:wrap">
+      <button class="btn-mode-auto"   id="btn-auto"   onclick="setMode('AUTOMATIC')">Set AUTOMATIC</button>
+      <button class="btn-mode-manual" id="btn-manual" onclick="setMode('MANUAL')">Set MANUAL</button>
+    </div>
+  </div>
+
+  <div class="ctrl-card">
+    <h2>🎚️ Valve Control</h2>
+    <p style="font-size:0.85rem;color:var(--muted);margin-bottom:6px">
+      Available only in MANUAL mode.
+    </p>
+    <input type="range" id="valve-slider" min="0" max="100" value="0"
+           oninput="onSlider(this.value)" disabled />
+    <div class="valve-display"><span id="slider-val">0</span>%</div>
+    <button id="btn-valve" style="background:var(--accent);color:#fff;margin-top:12px;width:100%"
+            onclick="applyValve()" disabled>Apply</button>
+    <p class="note">Physical button on WCS also toggles MANUAL/AUTOMATIC.</p>
+  </div>
+</div>
+
+<script>
+  const CUS_URL = 'http://localhost:8080';
+  const POLL_MS = 1000;
+
+  // Chart setup
+  const ctx = document.getElementById('chart').getContext('2d');
+  const chart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: [],
+      datasets: [{
+        label: 'Water Level (%)',
+        data: [],
+        borderColor: '#4f8ef7',
+        backgroundColor: 'rgba(79,142,247,0.1)',
+        borderWidth: 2,
+        pointRadius: 3,
+        tension: 0.3,
+        fill: true
+      }, {
+        label: 'L1 (50%)',
+        data: [],
+        borderColor: '#f59e0b',
+        borderDash: [6,3],
+        borderWidth: 1,
+        pointRadius: 0
+      }, {
+        label: 'L2 (80%)',
+        data: [],
+        borderColor: '#ef4444',
+        borderDash: [6,3],
+        borderWidth: 1,
+        pointRadius: 0
+      }]
+    },
+    options: {
+      animation: false,
+      scales: {
+        y: { min: 0, max: 100, grid: { color: '#2a2d3e' }, ticks: { color: '#64748b' } },
+        x: { grid: { color: '#2a2d3e' }, ticks: { color: '#64748b', maxRotation: 0 } }
+      },
+      plugins: { legend: { labels: { color: '#e2e8f0' } } }
+    }
+  });
+
+  let sliderPending = 0;
+
+  function onSlider(v) {
+    sliderPending = parseInt(v);
+    document.getElementById('slider-val').textContent = v;
+  }
+
+  async function applyValve() {
+    try {
+      await fetch(CUS_URL + '/api/valve', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ percent: sliderPending })
+      });
+    } catch(e) { console.error(e); }
+  }
+
+  async function setMode(mode) {
+    try {
+      await fetch(CUS_URL + '/api/mode', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mode })
+      });
+    } catch(e) { console.error(e); }
+  }
+
+  async function poll() {
+    try {
+      const res = await fetch(CUS_URL + '/api/status');
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const d = await res.json();
+
+      // Connection indicator
+      document.getElementById('dot').style.background = 'var(--green)';
+      document.getElementById('conn-label').textContent = 'Connected';
+
+      // Level
+      const lv = Math.round(d.level);
+      document.getElementById('level-val').textContent = lv;
+      const bar = document.getElementById('level-bar');
+      bar.style.width = lv + '%';
+      bar.className = 'level-bar-fill' + (lv >= 80 ? ' alert' : lv >= 50 ? ' warn' : '');
+
+      // Valve gauge
+      const vp = d.valvePercent;
+      document.getElementById('valve-text').textContent = vp + '%';
+      document.getElementById('gauge').style.setProperty('--pct', vp);
+
+      // State badge
+      const badge = document.getElementById('state-badge');
+      const state = d.state || 'NOT_AVAILABLE';
+      badge.textContent = state.replace('_', ' ');
+      badge.className = 'badge ' + state;
+
+      // Manual controls enable/disable
+      const isManual = state === 'MANUAL';
+      document.getElementById('valve-slider').disabled = !isManual;
+      document.getElementById('btn-valve').disabled    = !isManual;
+
+      // Chart
+      const hist = d.history || [];
+      const labels = hist.map((_, i) => 't-' + (hist.length - 1 - i));
+      chart.data.labels = labels;
+      chart.data.datasets[0].data = hist;
+      chart.data.datasets[1].data = hist.map(() => 50);
+      chart.data.datasets[2].data = hist.map(() => 80);
+      chart.update();
+
+    } catch(e) {
+      document.getElementById('dot').style.background = 'var(--red)';
+      document.getElementById('conn-label').textContent = 'CUS not reachable';
+      document.getElementById('state-badge').textContent = 'NOT AVAILABLE';
+      document.getElementById('state-badge').className = 'badge NOT_AVAILABLE';
+    }
+  }
+
+  setInterval(poll, POLL_MS);
+  poll();
+</script>
+
+</body>
+</html>
