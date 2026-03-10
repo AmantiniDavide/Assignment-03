@@ -1,12 +1,14 @@
-#ifndef POTENTIOMETER_H
-#define POTENTIOMETER_H
+#ifndef __POTENTIOMETER__
+#define __POTENTIOMETER__
+
+#include <Arduino.h>
 
 class Potentiometer {
-public:
-  void init(int pin);
-  int getPercent(); // 0-100
-private:
-  int pin;
+  private:
+    int pin;
+  public:
+    Potentiometer(int p);
+    int getValue();
 };
 
 #endif

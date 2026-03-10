@@ -1,20 +1,19 @@
 #include "sonar.h"
-#include "Arduino.h"
 
-void Sonar::init(int trigPin, int echoPin) {
-  this->trigPin = trigPin;
-  this->echoPin = echoPin;
+Sonar::Sonar(int trig, int echo) : trigPin(trig), echoPin(echo) {
   pinMode(trigPin, OUTPUT);
   pinMode(echoPin, INPUT);
+  vs = 331.5 + 0.6 * 20; 
 }
 
-float Sonar::getDistance() {
+float Sonar::getDistanceCM() {
   digitalWrite(trigPin, LOW);
-  delayMicroseconds(2);
+  delayMicroseconds(3);
   digitalWrite(trigPin, HIGH);
-  delayMicroseconds(10);
+  delayMicroseconds(5);
   digitalWrite(trigPin, LOW);
-  long duration = pulseIn(echoPin, HIGH, 30000);
-  if (duration == 0) return -1; // timeout
-  return duration * 0.034 / 2.0;
+  
+  float tUS = pulseIn(echoPin, HIGH);
+  float t = tUS / 1000.0 / 1000.0 / 2;
+  return (t * vs) * 100.0;
 }

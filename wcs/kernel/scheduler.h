@@ -1,14 +1,21 @@
-#ifndef SCHEDULER_H
-#define SCHEDULER_H
+#ifndef __SCHEDULER__
+#define __SCHEDULER__
+
 #include "task.h"
-#define MAX_TASKS 10
+
+#define MAX_TASKS 50
+
 class Scheduler {
+  unsigned long lastTime;
+  int basePeriod;
+  int nTasks;
+  Task* taskList[MAX_TASKS];  
+
 public:
-  void init(int basePeriod);
-  bool addTask(Task* task);
-  void schedule();
-private:
-  int basePeriod, nTasks;
-  Task* taskList[MAX_TASKS];
+  void init(int basePeriod);  
+  virtual bool addTask(Task* task);  
+  virtual void schedule();
 };
+
+
 #endif

@@ -1,43 +1,76 @@
-/*
- * TMS - Tank Monitoring Subsystem
- * ESP32 - reads water level via sonar, publishes via MQTT
- * FSM states: CONNECTING -> CONNECTED <-> ERROR_STATE
- */
-
 #include "constants.h"
 #include "kernel/scheduler.h"
-#include "devices/sonar.h"
+
+#include <freertos/FreeRTOS.h>
+#include <freertos/queue.h>
+
 #include "devices/led.h"
-#include "tasks/sonarTask.h"
+#include "devices/sonar.h"
+
 #include "tasks/commTask.h"
+#include "tasks/sonarTask.h"
 #include "tasks/ledTask.h"
 
-Scheduler scheduler;
-Sonar     sonar;
-Led       greenLed, redLed;
-SonarTask sonarTask;
-CommTask  commTask;
-LedTask   ledTask;
+QueueHandle_t distanceQueue;
+volatile TMSState systemState = NOT_WORKING;
+
+Scheduler* schedApp;  
+Scheduler* schedComm; 
+
+Led *lGreen, *lRed;
+Sonar *sonar;
+
+SonarTask* tSonar;
+CommTask* tComm;
+LedTask* tLed;
+
+void CommLoop(void * parameter) {
+  schedComm = new Scheduler();
+  schedComm->init(100); 
+  
+  tComm = new CommTask(distanceQueue, &systemState);
+  tComm->init(FREQUENCE);
+  
+  schedComm->addTask(tComm);
+  
+  for(;;) {
+    schedComm->schedule();
+    vTaskDelay(10 / portTICK_PERIOD_MS); 
+  }
+}
 
 void setup() {
   Serial.begin(115200);
+  distanceQueue = xQueueCreate(1, sizeof(float));
 
-  sonar.init(SONAR_TRIG_PIN, SONAR_ECHO_PIN);
-  greenLed.init(GREEN_LED_PIN);
-  redLed.init(RED_LED_PIN);
+  lGreen = new Led(GREEN_LED_PIN);
+  lRed = new Led(RED_LED_PIN);
+  sonar = new Sonar(TRIG_PIN, ECHO_PIN);
 
-  sonarTask.init(SONAR_TASK_PERIOD, &sonar);
-  commTask.init(COMM_TASK_PERIOD,   &sonarTask);
-  ledTask.init(LED_TASK_PERIOD,     &greenLed, &redLed, &commTask);
+  schedApp = new Scheduler();
+  schedApp->init(100);
 
-  scheduler.init(200); // base period 200ms
-  scheduler.addTask(&sonarTask);
-  scheduler.addTask(&commTask);
-  scheduler.addTask(&ledTask);
+  tSonar = new SonarTask(sonar, distanceQueue);
+  tSonar->init(FREQUENCE); 
 
-  Serial.println("TMS started.");
+  tLed = new LedTask(lGreen, lRed, &systemState);
+  tLed->init(100);
+
+  schedApp->addTask(tSonar);
+  schedApp->addTask(tLed);
+
+  xTaskCreatePinnedToCore(
+    CommLoop,   // Funzione
+    "CommTask", // Nome
+    10000,      // Stack size
+    NULL,       // Parametri
+    1,          // Priorità
+    NULL,       // Handle
+    0           // CORE ID 0
+  );
 }
 
 void loop() {
-  scheduler.schedule();
+  schedApp->schedule();
 }
+

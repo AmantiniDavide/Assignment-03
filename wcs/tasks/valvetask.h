@@ -1,15 +1,17 @@
-#ifndef VALVE_TASK_H
-#define VALVE_TASK_H
+#ifndef __VALVE_TASK__
+#define __VALVE_TASK__
 
 #include "../kernel/task.h"
 #include "../devices/valve.h"
+#include "../context.h"
 
 class ValveTask : public Task {
-public:
-  void init(int period, Valve* valve);
-  void tick();
-private:
-  Valve* valve;
+  private:
+    Valve* valve;
+    Context* context;
+  public:
+    ValveTask(Valve* valve, Context* context);
+    void tick();
 };
 
 #endif

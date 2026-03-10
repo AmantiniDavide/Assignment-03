@@ -1,101 +1,103 @@
 package esiot.smarttank;
 
 import com.fazecast.jSerialComm.SerialPort;
+import com.fazecast.jSerialComm.SerialPortDataListener;
+import com.fazecast.jSerialComm.SerialPortEvent;
 
-/**
- * SerialComm - manages serial communication with WCS.
- *
- * Protocol:
- *   CUS → WCS:  "VS:<0-100>\n"   set valve percent
- *               "MS:AUTO\n" | "MS:MANUAL\n" | "MS:UNCONNECTED\n"
- *   WCS → CUS:  "VR:<0-100>\n"   valve report
- *               "MR:AUTO\n" | "MR:MANUAL\n" | "MR:UNCONNECTED\n"
- *               "BP\n"           button press
- */
-public class SerialComm extends Thread {
+public final class SerialComm {
 
-    private static final String BAUD       = "9600";
-    private static final String PORT_NAME  = "/dev/ttyUSB0"; // ← change to your port
+    private static final int BAUD_RATE = 9600;
 
-    private final CUS cus;
     private SerialPort port;
-    private StringBuilder buffer = new StringBuilder();
 
-    public SerialComm(CUS cus) {
-        this.cus = cus;
-        setDaemon(true);
-    }
+    public boolean init(final String portName) {
+        try {
+            port = SerialPort.getCommPort(portName);
+            port.setBaudRate(BAUD_RATE);
+            port.setComPortTimeouts(SerialPort.TIMEOUT_READ_SEMI_BLOCKING, 0, 0);
+            if (port.openPort()) {
+                System.out.println("SERIAL: Port " + portName + " opened.");
+                port.addDataListener(new SerialPortDataListener() {
 
-    @Override
-    public void run() {
-        port = openPort();
-        if (port == null) {
-            System.err.println("[Serial] Could not open port " + PORT_NAME);
-            return;
-        }
-        System.out.println("[Serial] Connected on " + PORT_NAME);
+                    private final StringBuilder messageBuffer = new StringBuilder();
 
-        byte[] readBuf = new byte[256];
-        while (!Thread.interrupted()) {
-            int n = port.readBytes(readBuf, readBuf.length);
-            if (n > 0) {
-                String chunk = new String(readBuf, 0, n);
-                buffer.append(chunk);
-                processBuffer();
+                    @Override
+                    public int getListeningEvents() {
+                        return SerialPort.LISTENING_EVENT_DATA_AVAILABLE;
+                    }
+
+                    @Override
+                    public void serialEvent(final SerialPortEvent event) {
+                        if (event.getEventType() != SerialPort.LISTENING_EVENT_DATA_AVAILABLE) {
+                            return;
+                        }
+                        
+                        final byte[] newData = new byte[port.bytesAvailable()];
+                        final int numRead = port.readBytes(newData, newData.length);
+                        
+                        if (numRead > 0) {
+                            messageBuffer.append(new String(newData));
+                            int newlineIndex = messageBuffer.indexOf("\n");
+                            while (newlineIndex != -1) {
+                                final String msg = messageBuffer.substring(0, newlineIndex).trim();
+                                messageBuffer.delete(0, newlineIndex + 1);
+                                
+                                if (msg.equals("MOD:MANUAL")) {
+                                    CUS.state.mode = "MANUAL";
+                                } else if (msg.equals("MOD:AUTO")) {
+                                    CUS.state.mode = "AUTOMATIC";
+                                } else if (msg.equals("MOD:UNCONNECTED")) {
+                                    CUS.state.mode = "UNCONNECTED";
+                                } else if (msg.startsWith("LEVEL:")) {
+                                    try {
+                                        final double level = Double.parseDouble(msg.substring(6));
+                                        CUS.state.currentLevel = level;
+                                        CUS.state.lastMsgTime = System.currentTimeMillis();
+                                    } catch (final Exception e) {
+                                        e.printStackTrace();
+                                    }
+                                } else if (msg.startsWith("VALVE:")) {
+                                    try {
+                                        final int val = Integer.parseInt(msg.substring(6));
+                                        CUS.state.valveOpening = val;
+                                    } catch (final Exception e) {
+                                        e.printStackTrace();
+                                    }
+                                }
+                                newlineIndex = messageBuffer.indexOf("\n");
+                            }
+                        }
+                    }
+                });
+                return true;
+            } else {
+                System.err.println("SERIAL: Failed to open port " + portName);
             }
-            try { Thread.sleep(10); } catch (InterruptedException e) { break; }
+        } catch (final Exception e) {
+            e.printStackTrace();
+        }
+        return false;
+    }
+
+    public void sendValve(final int value) {
+        if (port != null && port.isOpen()) {
+            final String cmd = "VALVE:" + value + "\n";
+            port.writeBytes(cmd.getBytes(), cmd.length());
         }
     }
 
-    private SerialPort openPort() {
-        SerialPort[] ports = SerialPort.getCommPorts();
-        for (SerialPort p : ports) {
-            System.out.println("[Serial] Found port: " + p.getSystemPortName());
+    public void sendMode(final String mode) {
+        if (port != null && port.isOpen()) {
+            final String cmd;
+            if (mode.equals("MANUAL")) {
+                cmd = "CMD:MANUAL\n";
+            } else if (mode.equals("AUTOMATIC")) {
+                cmd = "CMD:AUTO\n";
+            } else {
+                cmd = "CMD:UNCONNECTED\n";
+            }
+            port.writeBytes(cmd.getBytes(), cmd.length());
+            System.out.println("SERIAL SEND: " + cmd.trim());
         }
-        SerialPort p = SerialPort.getCommPort(PORT_NAME);
-        p.setBaudRate(Integer.parseInt(BAUD));
-        p.setNumDataBits(8);
-        p.setNumStopBits(SerialPort.ONE_STOP_BIT);
-        p.setParity(SerialPort.NO_PARITY);
-        p.setComPortTimeouts(SerialPort.TIMEOUT_READ_SEMI_BLOCKING, 100, 0);
-        if (p.openPort()) return p;
-        return null;
-    }
-
-    private void processBuffer() {
-        int idx;
-        while ((idx = buffer.indexOf("\n")) >= 0) {
-            String line = buffer.substring(0, idx).trim();
-            buffer.delete(0, idx + 1);
-            if (!line.isEmpty()) handleMessage(line);
-        }
-    }
-
-    private void handleMessage(String msg) {
-        System.out.println("[Serial] ← " + msg);
-        if (msg.startsWith("VR:")) {
-            try {
-                int val = Integer.parseInt(msg.substring(3).trim());
-                cus.onValveReport(val);
-            } catch (NumberFormatException ignored) {}
-        } else if (msg.startsWith("MR:")) {
-            // mode report from WCS – informational, CUS is authoritative
-        } else if (msg.equals("BP")) {
-            cus.onButtonPress();
-        }
-    }
-
-    public void sendValveCommand(int percent) {
-        sendLine("VS:" + percent);
-    }
-
-    public void sendModeCommand(String mode) {
-        sendLine("MS:" + mode);
-    }
-
-    private void sendLine(String msg) {
-        if (port == null || !port.isOpen()) return;
-        byte[] data = (msg + "\n").getBytes();
-        port.writeBytes(data, data.length);
     }
 }

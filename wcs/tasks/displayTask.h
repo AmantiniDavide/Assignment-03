@@ -1,15 +1,17 @@
-#ifndef DISPLAY_TASK_H
-#define DISPLAY_TASK_H
+#ifndef __DISPLAY_TASK__
+#define __DISPLAY_TASK__
 
 #include "../kernel/task.h"
 #include "../devices/display.h"
+#include "../context.h"
 
 class DisplayTask : public Task {
-public:
-  void init(int period, Display* display);
-  void tick();
-private:
-  Display* display;
+  private:
+    Display* display;
+    Context* context;
+  public:
+    DisplayTask(Display* d, Context* c);
+    void tick();
 };
 
 #endif

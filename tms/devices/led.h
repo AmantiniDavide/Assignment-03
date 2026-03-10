@@ -1,15 +1,15 @@
-#ifndef LED_H
-#define LED_H
+#ifndef __LED__
+#define __LED__
+
+#include <Arduino.h>
 
 class Led {
-public:
-  void init(int pin);
-  void on();
-  void off();
-  bool isOn();
-private:
-  int pin;
-  bool state;
+  private:
+    int pin;
+  public:
+    Led(int p);
+    void on();
+    void off();
 };
 
 #endif

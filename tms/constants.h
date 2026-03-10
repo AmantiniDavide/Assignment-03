@@ -1,29 +1,16 @@
-#ifndef CONSTANTS_H
-#define CONSTANTS_H
+#ifndef __CONSTANTS__
+#define __CONSTANTS__
 
-// Pin definitions
-#define SONAR_TRIG_PIN    5
-#define SONAR_ECHO_PIN    18
-#define GREEN_LED_PIN     2
-#define RED_LED_PIN       4
+#define RED_LED_PIN 5
+#define GREEN_LED_PIN 4
+#define ECHO_PIN 11
+#define TRIG_PIN 12
+#define FREQUENCE 500 
 
-// MQTT
-#define MQTT_BROKER       "broker.hivemq.com"
-#define MQTT_PORT         1883
-#define MQTT_TOPIC_LEVEL  "smarttank/level"
-#define MQTT_CLIENT_ID    "TMS_ESP32"
+enum TMSState {
+    WORKING,
+    NOT_WORKING
+};
 
-// WiFi
-#define WIFI_SSID         "YOUR_SSID"
-#define WIFI_PASSWORD     "YOUR_PASSWORD"
-
-// Sonar
-#define SONAR_MAX_DISTANCE  400  // cm
-#define TANK_HEIGHT         100  // cm (full height of tank)
-
-// Task periods (ms)
-#define SONAR_TASK_PERIOD   1000
-#define COMM_TASK_PERIOD    1000
-#define LED_TASK_PERIOD     200
 
 #endif

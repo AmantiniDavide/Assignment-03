@@ -1,26 +1,25 @@
 #include "display.h"
-#include "Arduino.h"
-#include "../constants.h"
+#include <stdio.h>
 
-void Display::init(int rs, int en, int d4, int d5, int d6, int d7) {
-  lcd = new LiquidCrystal(rs, en, d4, d5, d6, d7);
-  lcd->begin(LCD_COLS, LCD_ROWS);
-  lcd->clear();
-  lcd->print("WCS Starting...");
+Display::Display(uint8_t addr, uint8_t cols, uint8_t rows) {
+    lcd = new LiquidCrystal_I2C(addr, cols, rows);
+    lcd->init();
+    lcd->backlight();
+    clear();
 }
 
-void Display::update(int valvePercent, SystemMode mode) {
-  lcd->clear();
-  // Row 0: valve opening
-  lcd->setCursor(0, 0);
-  lcd->print("Valve: ");
-  lcd->print(valvePercent);
-  lcd->print("%   ");
-  // Row 1: mode
-  lcd->setCursor(0, 1);
-  switch (mode) {
-    case AUTO_MODE:        lcd->print("Mode: AUTO     "); break;
-    case MANUAL_MODE:      lcd->print("Mode: MANUAL   "); break;
-    case UNCONNECTED_MODE: lcd->print("UNCONNECTED    "); break;
-  }
+void Display::clear() {
+    lcd->clear();
+}
+
+void Display::showStatus(const char* state, int level) {
+    lcd->setCursor(0, 0);
+    lcd->print("Mode:           ");
+    lcd->setCursor(6, 0);
+    lcd->print(state);
+    
+    lcd->setCursor(0, 1);
+    char buff[16];
+    sprintf(buff, "Valve: %d%%     ", level);
+    lcd->print(buff);
 }

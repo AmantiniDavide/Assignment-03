@@ -1,18 +1,17 @@
 #include "ledTask.h"
 
-void LedTask::init(int period, Led* greenLed, Led* redLed, CommTask* commTask) {
-  Task::init(period);
-  this->greenLed = greenLed;
-  this->redLed   = redLed;
-  this->commTask = commTask;
-}
+LedTask::LedTask(Led* green, Led* red, volatile TMSState* s) 
+    : greenLed(green), redLed(red), stateRef(s) {}
 
 void LedTask::tick() {
-  if (commTask->isConnected()) {
-    greenLed->on();
-    redLed->off();
-  } else {
-    greenLed->off();
-    redLed->on();
-  }
+    switch (*stateRef) {
+        case WORKING:
+            greenLed->on();
+            redLed->off();
+            break;
+        case NOT_WORKING:
+            greenLed->off();
+            redLed->on();
+            break;
+    }
 }

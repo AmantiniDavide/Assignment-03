@@ -1,12 +1,15 @@
-#ifndef SONAR_H
-#define SONAR_H
+#ifndef __SONAR__
+#define __SONAR__
+
+#include <Arduino.h>
 
 class Sonar {
-public:
-  void init(int trigPin, int echoPin);
-  float getDistance(); // returns distance in cm
-private:
-  int trigPin, echoPin;
+  private:
+    int trigPin, echoPin;
+    float vs; 
+  public:
+    Sonar(int trig, int echo);
+    float getDistanceCM();
 };
 
 #endif

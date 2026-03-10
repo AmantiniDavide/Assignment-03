@@ -1,21 +1,14 @@
 #include "led.h"
-#include "Arduino.h"
 
-void Led::init(int pin) {
-  this->pin = pin;
-  this->state = false;
-  pinMode(pin, OUTPUT);
-  digitalWrite(pin, LOW);
+Led::Led(int p) : pin(p) {
+    pinMode(pin, OUTPUT);
+    off();
 }
 
 void Led::on() {
-  state = true;
-  digitalWrite(pin, HIGH);
+    digitalWrite(pin, HIGH);
 }
 
 void Led::off() {
-  state = false;
-  digitalWrite(pin, LOW);
+    digitalWrite(pin, LOW);
 }
-
-bool Led::isOn() { return state; }

@@ -1,14 +1,14 @@
-#ifndef BUTTON_H
-#define BUTTON_H
+#ifndef __BUTTON__
+#define __BUTTON__
+
+#include <Arduino.h>
 
 class Button {
-public:
-  void init(int pin);
-  bool isPressed();       // true on rising edge (debounced)
-private:
-  int pin;
-  bool lastState;
-  unsigned long lastDebounce;
+  private:
+    int pin;
+  public:
+    Button(int p);
+    bool isPressed();
 };
 
 #endif

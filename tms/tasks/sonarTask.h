@@ -1,17 +1,19 @@
-#ifndef SONAR_TASK_H
-#define SONAR_TASK_H
+#ifndef __SONAR_TASK__
+#define __SONAR_TASK__
 
 #include "../kernel/task.h"
 #include "../devices/sonar.h"
+#include <Arduino.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/queue.h>
 
 class SonarTask : public Task {
-public:
-  void init(int period, Sonar* sonar);
-  void tick();
-  float getLevel(); // returns water level 0-100%
-private:
-  Sonar* sonar;
-  float level;
+  private:
+    Sonar* sonar;
+    QueueHandle_t distanceQueue;
+  public:
+    SonarTask(Sonar* s, QueueHandle_t distanceQueue);
+    void tick();
 };
 
 #endif

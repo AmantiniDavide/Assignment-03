@@ -1,16 +1,16 @@
-#ifndef VALVE_H
-#define VALVE_H
+#ifndef __VALVE__
+#define __VALVE__
 
 #include <Servo.h>
+#include <Arduino.h>
 
 class Valve {
-public:
-  void init(int pin);
-  void setPercent(int percent); // 0-100 → 0-90 degrees
-  int  getPercent();
-private:
-  Servo servo;
-  int percent;
+  private:
+    Servo* servo;
+    int pin;
+  public:
+    Valve(int p);
+    void setPosition(int percentage);
 };
 
 #endif

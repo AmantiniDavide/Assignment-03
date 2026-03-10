@@ -1,27 +1,35 @@
 #include "manualInputTask.h"
-#include "../context.h"
+#include <Arduino.h>
+#include "../devices/potentiometer.h"
 
-void ManualInputTask::init(int period, Button* button, Potentiometer* pot, CommTask* comm) {
-  Task::init(period);
-  this->button = button;
-  this->pot    = pot;
-  this->comm   = comm;
+ManualInputTask::ManualInputTask(Button* btn, Potentiometer* p, Context* ctx) {
+    button = btn;
+    pot = p;
+    context = ctx;
+    lastButtonState = false;
+    lastPotVal = -1; 
 }
 
 void ManualInputTask::tick() {
-  if (button->isPressed()) {
-    // Toggle between AUTO and MANUAL
-    if (ctx.mode == MANUAL_MODE) {
-      ctx.mode = AUTO_MODE;
-    } else if (ctx.mode == AUTO_MODE) {
-      ctx.mode = MANUAL_MODE;
+    bool currState = button->isPressed();
+    if (currState && !lastButtonState) {
+        context->setButtonPressed(true);
     }
-    // Notify CUS via CommTask
-    comm->sendButtonPress();
-  }
+    lastButtonState = currState;
 
-  // If in MANUAL mode, potentiometer controls valve
-  if (ctx.mode == MANUAL_MODE) {
-    ctx.valvePercent = pot->getPercent();
-  }
+    int rawSum = 0;
+    for(int i=0; i<3; i++) {
+        rawSum += pot->getValue();
+    }
+    int val = rawSum / 3;
+    
+    int level = map(val, 0, 1023, 0, 100);
+    
+    if (abs(level - lastPotVal) >= 5) {
+        context->setManualLevel(level);
+        lastPotVal = level;
+        
+        Serial.print("VALVE:");
+        Serial.println(level);
+    }
 }

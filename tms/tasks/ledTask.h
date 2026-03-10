@@ -1,18 +1,18 @@
-#ifndef LED_TASK_H
-#define LED_TASK_H
+#ifndef __LED_TASK__
+#define __LED_TASK__
 
 #include "../kernel/task.h"
 #include "../devices/led.h"
-#include "../tasks/commTask.h"
+#include "../constants.h"
 
 class LedTask : public Task {
-public:
-  void init(int period, Led* greenLed, Led* redLed, CommTask* commTask);
-  void tick();
-private:
-  Led* greenLed;
-  Led* redLed;
-  CommTask* commTask;
+  private:
+    Led* greenLed;
+    Led* redLed;
+    volatile TMSState* stateRef;
+  public:
+    LedTask(Led* green, Led* red, volatile TMSState* s);
+    void tick();
 };
 
 #endif

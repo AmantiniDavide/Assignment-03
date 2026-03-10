@@ -1,15 +1,16 @@
-#ifndef DISPLAY_H
-#define DISPLAY_H
+#ifndef __DISPLAY__
+#define __DISPLAY__
 
-#include <LiquidCrystal.h>
-#include "../context.h"
+#include <Arduino.h>
+#include <LiquidCrystal_I2C.h>
 
 class Display {
-public:
-  void init(int rs, int en, int d4, int d5, int d6, int d7);
-  void update(int valvePercent, SystemMode mode);
-private:
-  LiquidCrystal* lcd;
+  private:
+    LiquidCrystal_I2C* lcd;
+  public:
+    Display(uint8_t addr, uint8_t cols, uint8_t rows);
+    void clear();
+    void showStatus(const char* state, int level);
 };
 
 #endif

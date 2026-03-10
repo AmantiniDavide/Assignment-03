@@ -1,11 +1,12 @@
-#include "valvetask.h"
-#include "../context.h"
+#include "valveTask.h"
+#include <Arduino.h>
 
-void ValveTask::init(int period, Valve* valve) {
-  Task::init(period);
+ValveTask::ValveTask(Valve* valve, Context* context) {
   this->valve = valve;
+  this->context = context;
 }
 
 void ValveTask::tick() {
-  valve->setPercent(ctx.valvePercent);
+  int level = context->getValveLevel();
+  valve->setPosition(level);
 }

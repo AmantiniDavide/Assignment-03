@@ -1,105 +1,90 @@
 package esiot.smarttank;
 
-import com.google.gson.Gson;
-import com.sun.net.httpserver.HttpExchange;
-import com.sun.net.httpserver.HttpServer;
-
-import java.io.*;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.net.InetSocketAddress;
-import java.nio.charset.StandardCharsets;
-import java.util.Arrays;
-import java.util.HashMap;
 import java.util.Map;
 
-/**
- * HttpServerTask - exposes REST API for the DBS dashboard.
- *
- * Endpoints:
- *   GET  /api/status        → { level, valvePercent, state, history[] }
- *   POST /api/mode          → body: { "mode": "MANUAL"|"AUTOMATIC" }
- *   POST /api/valve         → body: { "percent": 0-100 }
- */
-public class HttpServerTask extends Thread {
+import com.google.gson.Gson;
+import com.sun.net.httpserver.HttpServer;
 
-    private final CUS    cus;
-    private final int    port;
-    private final Gson   gson = new Gson();
+public final class HttpServerTask {
 
-    public HttpServerTask(CUS cus, int port) {
-        this.cus  = cus;
-        this.port = port;
-        setDaemon(true);
-    }
+    private static final int OK_CODE = 200;
+    private static final int NOT_FOUND_CODE = 404;
+    private static final int METHOD_NOT_ALLOWED_CODE = 405;
 
-    @Override
-    public void run() {
-        try {
-            HttpServer server = HttpServer.create(new InetSocketAddress(port), 0);
+    public void startServer(final int port) throws IOException {
+        final HttpServer server = HttpServer.create(new InetSocketAddress(port), 0);
 
-            // CORS + status
-            server.createContext("/api/status", this::handleStatus);
-            server.createContext("/api/mode",   this::handleMode);
-            server.createContext("/api/valve",  this::handleValve);
+        server.createContext("/", exchange -> {
+            if (!exchange.getRequestMethod().equalsIgnoreCase("GET")) {
+                exchange.sendResponseHeaders(METHOD_NOT_ALLOWED_CODE, -1); 
+                return;
+            }
+            File f = new File("../dbs/index.html");
+            if (!f.exists()) {
+                f = new File("dbs/index.html");
+            }
+            if (f.exists()) {
+                final InputStream is = new FileInputStream(f);
+                final byte[] bytes = is.readAllBytes();
+                exchange.sendResponseHeaders(OK_CODE, bytes.length);
+                exchange.getResponseBody().write(bytes);
+                is.close();
+            } else {
+                System.err.println("ERRORE: Dashboard non trovata in " + f.getAbsolutePath());
+                final String r = "404 - Dashboard Not Found (Check 'dbs' folder)";
+                exchange.sendResponseHeaders(NOT_FOUND_CODE, r.length());
+                exchange.getResponseBody().write(r.getBytes());
+            }
+            exchange.close();
+        });
 
-            server.setExecutor(null);
-            server.start();
-            System.out.println("[HTTP] Server listening on port " + port);
-        } catch (IOException e) {
-            System.err.println("[HTTP] Failed to start: " + e.getMessage());
-        }
-    }
+        // API DATA
+        server.createContext("/api/data", exchange -> {
+            final String json = new Gson().toJson(CUS.state);
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(OK_CODE, json.length());
+            exchange.getResponseBody().write(json.getBytes());
+            exchange.close();
+        });
 
-    // ── GET /api/status ──────────────────────────────────────────────────────
-    private void handleStatus(HttpExchange ex) throws IOException {
-        if (!ex.getRequestMethod().equals("GET")) { send(ex, 405, ""); return; }
+        // API MODE
+        server.createContext("/api/mode", exchange -> {
+            if ("POST".equalsIgnoreCase(exchange.getRequestMethod())) {
+                if (CUS.state.mode.equals("AUTOMATIC")) {
+                    CUS.state.mode = "MANUAL";
+                    CUS.serialComm.sendMode("MANUAL"); 
+                } else {
+                    CUS.state.mode = "AUTOMATIC";
+                    CUS.serialComm.sendMode("AUTOMATIC");
+                }
+                exchange.sendResponseHeaders(OK_CODE, 0);
+            }
+            exchange.close();
+        });
 
-        Map<String, Object> body = new HashMap<>();
-        body.put("level",        cus.waterLevel);
-        body.put("valvePercent", cus.valvePercent);
-        body.put("state",        cus.state.name());
-        body.put("history",      cus.getLevelHistory());
+        // API VALVE
+        server.createContext("/api/valve", exchange -> {
+            if ("POST".equalsIgnoreCase(exchange.getRequestMethod()) && CUS.state.mode.equals("MANUAL")) {
+                final InputStreamReader isr = new InputStreamReader(exchange.getRequestBody());
+                final Map body = new Gson().fromJson(isr, Map.class);
+                if (body != null && body.containsKey("valve")) {
+                    final Object val = body.get("valve");
+                    if (val instanceof Number) {
+                        CUS.state.valveOpening = ((Number) val).intValue();
+                    }
+                }
+                exchange.sendResponseHeaders(OK_CODE, 0);
+            }
+            exchange.close();
+        });
 
-        sendJson(ex, 200, gson.toJson(body));
-    }
-
-    // ── POST /api/mode ───────────────────────────────────────────────────────
-    private void handleMode(HttpExchange ex) throws IOException {
-        if (!ex.getRequestMethod().equals("POST")) { send(ex, 405, ""); return; }
-        String reqBody = readBody(ex);
-        @SuppressWarnings("unchecked")
-        Map<String, String> map = gson.fromJson(reqBody, Map.class);
-        String mode = map.getOrDefault("mode", "");
-        cus.onDashboardModeSwitch(mode);
-        sendJson(ex, 200, "{\"ok\":true}");
-    }
-
-    // ── POST /api/valve ──────────────────────────────────────────────────────
-    private void handleValve(HttpExchange ex) throws IOException {
-        if (!ex.getRequestMethod().equals("POST")) { send(ex, 405, ""); return; }
-        String reqBody = readBody(ex);
-        @SuppressWarnings("unchecked")
-        Map<String, Double> map = gson.fromJson(reqBody, Map.class);
-        int percent = map.containsKey("percent") ? map.get("percent").intValue() : 0;
-        cus.onDashboardValveSet(percent);
-        sendJson(ex, 200, "{\"ok\":true}");
-    }
-
-    // ── Helpers ──────────────────────────────────────────────────────────────
-    private void sendJson(HttpExchange ex, int code, String body) throws IOException {
-        ex.getResponseHeaders().set("Content-Type", "application/json");
-        ex.getResponseHeaders().set("Access-Control-Allow-Origin", "*");
-        send(ex, code, body);
-    }
-
-    private void send(HttpExchange ex, int code, String body) throws IOException {
-        byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
-        ex.sendResponseHeaders(code, bytes.length);
-        try (OutputStream os = ex.getResponseBody()) { os.write(bytes); }
-    }
-
-    private String readBody(HttpExchange ex) throws IOException {
-        try (InputStream is = ex.getRequestBody()) {
-            return new String(is.readAllBytes(), StandardCharsets.UTF_8);
-        }
+        server.start();
+        System.out.println("HTTP: Server running on port " + port);
     }
 }

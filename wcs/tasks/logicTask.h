@@ -1,16 +1,15 @@
-#ifndef LOGIC_TASK_H
-#define LOGIC_TASK_H
+#ifndef __LOGIC_TASK__
+#define __LOGIC_TASK__
 
-// LogicTask is intentionally minimal in WCS:
-// the main logic (L1/L2 thresholds, T1/T2 timeouts) lives in CUS.
-// WCS logic is handled by ManualInputTask (button/potentiometer).
-
+#include "../context.h"
 #include "../kernel/task.h"
 
 class LogicTask : public Task {
-public:
-  void init(int period);
-  void tick();
+  private:
+    Context* context;
+  public:
+    LogicTask(Context* ctx);
+    void tick();
 };
 
 #endif

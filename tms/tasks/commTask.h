@@ -1,22 +1,31 @@
-#ifndef COMM_TASK_H
-#define COMM_TASK_H
+#ifndef __COMM_TASK__
+#define __COMM_TASK__
 
+#include <WiFi.h>
+#include <PubSubClient.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/queue.h>
 #include "../kernel/task.h"
-#include "../tasks/sonarTask.h"
-
-// FSM states
-enum CommState { CONNECTING, CONNECTED, ERROR_STATE };
+#include "../constants.h"
 
 class CommTask : public Task {
-public:
-  void init(int period, SonarTask* sonarTask);
-  void tick();
-  bool isConnected();
-private:
-  SonarTask* sonarTask;
-  CommState state;
-  void connectWifi();
-  void connectMQTT();
+  private:
+    QueueHandle_t distanceQueue;  
+    volatile TMSState* stateRef; 
+    
+    WiFiClient espClient;
+    PubSubClient client;
+    
+    const char* ssid = "FASTWEB-ZCFLUU";
+    const char* password = "LC4KN4PZS5";
+    const char* mqtt_server = "broker.mqtt-dashboard.com"; 
+    const char* topic = "tms/waterlevel";
+
+    void checkConnection();
+
+  public:
+    CommTask(QueueHandle_t q, volatile TMSState* s);
+    void tick();
 };
 
 #endif
